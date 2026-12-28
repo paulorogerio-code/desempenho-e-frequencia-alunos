@@ -1,0 +1,6 @@
+aluno_id,aluno,disciplina,data,presente
+A001,Aluno Exemplo 1,Lógica de Programação,2027-02-08,nao
+A001,Aluno Exemplo 1,Lógica de Programação,2027-02-10,nao
+A001,Aluno Exemplo 1,Lógica de Programação,2027-02-17,nao
+A002,Aluno Exemplo 2,Lógica de Programação,2027-02-08,sim
+A002,Aluno Exemplo 2,Lógica de Programação,2027-02-10,sim

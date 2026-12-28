@@ -1,0 +1,10 @@
+aluno_id,aluno,disciplina,data,avaliacao,nota
+A001,Aluno Exemplo 1,Lógica de Programação,2027-02-10,Prova 1,5.0
+A001,Aluno Exemplo 1,Lógica de Programação,2027-03-10,Prova 2,6.5
+A001,Aluno Exemplo 1,Lógica de Programação,2027-04-10,Prova 3,8.0
+A002,Aluno Exemplo 2,Lógica de Programação,2027-02-10,Prova 1,8.0
+A002,Aluno Exemplo 2,Lógica de Programação,2027-03-10,Prova 2,6.0
+A002,Aluno Exemplo 2,Lógica de Programação,2027-04-10,Prova 3,4.5
+A001,Aluno Exemplo 1,Inteligência Artificial,2027-02-12,Projeto 1,7.0
+A001,Aluno Exemplo 1,Inteligência Artificial,2027-03-12,Projeto 2,7.5
+A001,Aluno Exemplo 1,Inteligência Artificial,2027-04-12,Projeto 3,7.0
