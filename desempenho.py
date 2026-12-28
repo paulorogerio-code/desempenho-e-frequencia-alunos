@@ -1,6 +1,11 @@
 """Acompanhamento de desempenho e frequência dos meus alunos.
 
-Uso local, com arquivos CSV. Nenhum dado sai do computador.
+Uso local, lendo direto a planilha do Excel ou arquivos CSV.
+Nenhum dado sai do computador.
+
+Planilha (.xlsx) com duas abas, "Notas" e "Frequencia", usando os mesmos
+cabeçalhos dos CSVs abaixo. A leitura usa só a biblioteca padrão do Python,
+sem instalar nada.
 
 Notas (notas.csv):
     aluno_id,aluno,disciplina,data,avaliacao,nota
@@ -19,15 +24,117 @@ from __future__ import annotations
 
 import argparse
 import csv
+import re
+import unicodedata
+import zipfile
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from statistics import mean
+from xml.etree import ElementTree
 
 
 def ler_csv(caminho: Path) -> list[dict]:
     with caminho.open(newline="", encoding="utf-8-sig") as arquivo:
         return list(csv.DictReader(arquivo))
+
+
+def _sem_acento(texto: str) -> str:
+    return "".join(
+        letra
+        for letra in unicodedata.normalize("NFKD", texto)
+        if not unicodedata.combining(letra)
+    ).strip().lower()
+
+
+def _coluna(referencia: str) -> int:
+    """Converte a referência da célula, como B12, no índice da coluna."""
+    letras = re.match(r"[A-Z]+", referencia).group(0)
+    indice = 0
+    for letra in letras:
+        indice = indice * 26 + (ord(letra) - ord("A") + 1)
+    return indice - 1
+
+
+def ler_planilha(caminho: Path) -> dict[str, list[dict]]:
+    """Lê um .xlsx com a biblioteca padrão e devolve as abas como dicionários.
+
+    Um arquivo .xlsx é um zip de XML. Ler na mão evita obrigar professor e
+    aluno a instalar biblioteca só para abrir a própria planilha.
+    """
+    ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    ns_rel = {
+        "r": "http://schemas.openxmlformats.org/package/2006/relationships"
+    }
+    ns_doc_rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+
+    with zipfile.ZipFile(caminho) as pacote:
+        textos_compartilhados = []
+        if "xl/sharedStrings.xml" in pacote.namelist():
+            raiz = ElementTree.fromstring(pacote.read("xl/sharedStrings.xml"))
+            for item in raiz.findall("m:si", ns):
+                textos_compartilhados.append(
+                    "".join(no.text or "" for no in item.iterfind(".//m:t", ns))
+                )
+
+        relacoes = {}
+        raiz_rel = ElementTree.fromstring(
+            pacote.read("xl/_rels/workbook.xml.rels")
+        )
+        for relacao in raiz_rel.findall("r:Relationship", ns_rel):
+            relacoes[relacao.get("Id")] = relacao.get("Target")
+
+        pasta = ElementTree.fromstring(pacote.read("xl/workbook.xml"))
+        abas = {}
+        for aba in pasta.iterfind(".//m:sheet", ns):
+            nome = aba.get("name")
+            destino = relacoes[aba.get(f"{{{ns_doc_rel}}}id")].lstrip("/")
+            if not destino.startswith("xl/"):
+                destino = "xl/" + destino
+            folha = ElementTree.fromstring(pacote.read(destino))
+
+            linhas_brutas = []
+            for linha in folha.iterfind(".//m:sheetData/m:row", ns):
+                celulas = {}
+                for celula in linha.findall("m:c", ns):
+                    tipo = celula.get("t")
+                    valor_no = celula.find("m:v", ns)
+                    if tipo == "inlineStr":
+                        valor = "".join(
+                            no.text or ""
+                            for no in celula.iterfind(".//m:is/m:t", ns)
+                        )
+                    elif valor_no is None:
+                        valor = ""
+                    elif tipo == "s":
+                        valor = textos_compartilhados[int(valor_no.text)]
+                    else:
+                        valor = valor_no.text or ""
+                    celulas[_coluna(celula.get("r"))] = valor
+                if celulas:
+                    largura = max(celulas) + 1
+                    linhas_brutas.append(
+                        [celulas.get(indice, "") for indice in range(largura)]
+                    )
+
+            if not linhas_brutas:
+                abas[_sem_acento(nome)] = []
+                continue
+            cabecalhos = [_sem_acento(cabecalho) for cabecalho in linhas_brutas[0]]
+            registros = []
+            for valores in linhas_brutas[1:]:
+                registro = {}
+                for cabecalho, valor in zip(cabecalhos, valores):
+                    valor = valor.strip()
+                    if cabecalho == "data" and valor.replace(".", "").isdigit():
+                        # Data no Excel é número de dias desde 30/12/1899.
+                        dia = date(1899, 12, 30) + timedelta(days=int(float(valor)))
+                        valor = dia.isoformat()
+                    registro[cabecalho] = valor
+                if any(registro.values()):
+                    registros.append(registro)
+            abas[_sem_acento(nome)] = registros
+    return abas
 
 
 def inclinacao(valores: list[float]) -> float:
@@ -109,8 +216,14 @@ def alertas_frequencia(linhas: list[dict]) -> list[str]:
 
 
 def gerar_relatorio(notas_csv: Path, frequencia_csv: Path) -> str:
-    notas = analisar_notas(ler_csv(notas_csv))
-    alertas = alertas_frequencia(ler_csv(frequencia_csv))
+    return gerar_relatorio_de_linhas(ler_csv(notas_csv), ler_csv(frequencia_csv))
+
+
+def gerar_relatorio_de_linhas(
+    linhas_notas: list[dict], linhas_frequencia: list[dict]
+) -> str:
+    notas = analisar_notas(linhas_notas)
+    alertas = alertas_frequencia(linhas_frequencia)
 
     linhas = [
         "# Relatório de desempenho e frequência",
@@ -150,16 +263,31 @@ def gerar_relatorio(notas_csv: Path, frequencia_csv: Path) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--notas", type=Path, required=True, help="CSV de notas")
     parser.add_argument(
-        "--frequencia", type=Path, required=True, help="CSV de frequência"
+        "--planilha",
+        type=Path,
+        help="Planilha .xlsx com abas Notas e Frequencia",
     )
+    parser.add_argument("--notas", type=Path, help="CSV de notas")
+    parser.add_argument("--frequencia", type=Path, help="CSV de frequência")
     parser.add_argument(
         "--saida", type=Path, default=Path("relatorio.md"), help="Arquivo do relatório"
     )
     argumentos = parser.parse_args()
 
-    relatorio = gerar_relatorio(argumentos.notas, argumentos.frequencia)
+    if argumentos.planilha:
+        abas = ler_planilha(argumentos.planilha)
+        faltando = [aba for aba in ("notas", "frequencia") if aba not in abas]
+        if faltando:
+            parser.error(
+                "A planilha precisa das abas Notas e Frequencia. "
+                f"Faltando: {', '.join(faltando)}."
+            )
+        relatorio = gerar_relatorio_de_linhas(abas["notas"], abas["frequencia"])
+    elif argumentos.notas and argumentos.frequencia:
+        relatorio = gerar_relatorio(argumentos.notas, argumentos.frequencia)
+    else:
+        parser.error("Informe --planilha ou os dois CSVs, --notas e --frequencia.")
     argumentos.saida.write_text(relatorio, encoding="utf-8")
     print(f"Relatório gerado em {argumentos.saida}")
 

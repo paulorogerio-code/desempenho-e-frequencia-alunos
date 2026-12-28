@@ -4,9 +4,10 @@ Eu precisava enxergar duas coisas sem depender só da memória: se a nota de
 cada aluno está melhorando ou caindo em cada disciplina, e quem está faltando
 demais antes de o problema virar abandono.
 
-Esta ferramenta lê dois arquivos CSV no meu computador e gera um relatório em
-Markdown. Nenhum dado de aluno sai da máquina, e dado real nunca vai para o
-GitHub. Os exemplos da pasta `exemplos/` são fictícios.
+Esta ferramenta lê direto a minha planilha do Excel, ou dois arquivos CSV, no
+meu computador e gera um relatório em Markdown. Nenhum dado de aluno sai da
+máquina, e dado real nunca vai para o GitHub. Os exemplos da pasta
+`exemplos/` são fictícios.
 
 ## O que o relatório mostra
 
@@ -35,7 +36,13 @@ e teste conferindo se a regra continua certa. No Excel isso ficaria invisível.
 
 ## Como registrar
 
-Notas, em `notas.csv`:
+Na planilha do Excel, duas abas chamadas `Notas` e `Frequencia`, com os
+mesmos cabeçalhos dos CSVs abaixo. Data pode ficar como data do Excel mesmo,
+que a ferramenta converte. A leitura usa só a biblioteca padrão do Python,
+sem instalar nada: um arquivo `.xlsx` é um zip de XML, e eu leio esse XML
+direto em vez de obrigar professor e aluno a instalar biblioteca.
+
+Ou em CSV. Notas, em `notas.csv`:
 
 ```csv
 aluno_id,aluno,disciplina,data,avaliacao,nota
@@ -50,6 +57,14 @@ A001,Aluno Exemplo,Lógica,2027-02-10,sim
 ```
 
 ## Como rodar
+
+Com a planilha:
+
+```bash
+python3 desempenho.py --planilha exemplos/planilha-exemplo.xlsx --saida relatorio.md
+```
+
+Ou com CSV:
 
 ```bash
 python3 desempenho.py --notas exemplos/notas.csv --frequencia exemplos/frequencia.csv --saida relatorio.md
@@ -67,5 +82,6 @@ python3 -m unittest discover -s testes -v
   de três notas, o relatório diz que os dados são insuficientes.
 - Falta tem motivo, e o alerta serve para eu conversar com o aluno, não para
   punir automaticamente.
-- A próxima evolução que faz sentido é importar a planilha que eu já uso, em
-  vez de digitar CSV na mão, e gerar gráfico por disciplina.
+- A planilha precisa das abas `Notas` e `Frequencia` com os cabeçalhos
+  combinados. Planilha com outro formato precisa de adaptação antes.
+- A próxima evolução que faz sentido é gerar gráfico por disciplina.
