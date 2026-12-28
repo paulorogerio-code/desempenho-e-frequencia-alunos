@@ -4,7 +4,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from desempenho import alertas_frequencia, classificar_tendencia
+from desempenho import (
+    alertas_frequencia,
+    classificar_tendencia,
+    gerar_relatorio_de_linhas,
+    ler_planilha,
+)
 
 
 class TestDesempenho(unittest.TestCase):
@@ -25,6 +30,18 @@ class TestDesempenho(unittest.TestCase):
         ]
         alertas = alertas_frequencia(linhas)
         self.assertEqual(len(alertas), 2)
+
+    def test_planilha_exemplo(self):
+        caminho = (
+            Path(__file__).resolve().parents[1]
+            / "exemplos"
+            / "planilha-exemplo.xlsx"
+        )
+        abas = ler_planilha(caminho)
+        relatorio = gerar_relatorio_de_linhas(abas["notas"], abas["frequencia"])
+        self.assertIn("melhorando", relatorio)
+        self.assertIn("caindo", relatorio)
+        self.assertIn("3 faltas em 02/2027", relatorio)
 
 
 if __name__ == "__main__":
